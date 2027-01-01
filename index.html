@@ -72,6 +72,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 table{width:100%;border-collapse:collapse;margin-top:24px}td{border:1px solid var(--line);padding:10px}
 #buybar{position:fixed;z-index:6;bottom:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;background:#fff;border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -248,7 +249,7 @@ try{bag=JSON.parse(localStorage.iboomBag||'[]')}catch(e){}
 const t=(e,a)=>ar?a:e,money=n=>n+t(' EGP',' ج.م'),sheet=$('#sheet');
 const count=()=>bag.reduce((n,b)=>n+(b.q||1),0);
 function showProduct(){
- const i=cur,p=P[i],info=INFO[i],out=(OUT[i]||{})[sel.c]||[],g=GAL[p[1]+'-'+sel.c],src=(g&&g[sel.ph||0])||ALT[p[1]+'-'+sel.c]||$(`#grid>article[data-i="${i}"] img`).src;
+ const i=cur,p=P[i],info=INFO[i],out=(OUT[i]||{})[sel.c]||[],g=GAL[p[1]+'-'+sel.c],src=p[6]||((g&&g[sel.ph||0])||ALT[p[1]+'-'+sel.c]||$(`#grid>article[data-i="${i}"] img`).src);
  const opt=(k,v,label,dis)=>`<button class="${sel[k]==v?'on':''}" data-opt="${k}" data-v="${v}" ${dis?'disabled':''}>${label}</button>`;
  $('#product').innerHTML=`<p><a href="#shop">${t('← Back to shop','→ رجوع للمتجر')}</a></p><img class="photo${g?' full':''}" src="${src}" alt="${t(p[2],p[3])}">${g&&g.length>1?`<div class="thumbs">${g.map((u,n)=>`<button class="${(sel.ph||0)==n?'on':''}" data-ph="${n}" aria-label="${n+1}"><img src="${u}" alt=""></button>`).join('')}</div>`:''}
  <h1>${t(p[2],p[3])}</h1><p class="price">${money(p[4])}</p>${info?`<p>${t(...info.d)}</p>`:''}
@@ -308,7 +309,41 @@ all('.tiles button').forEach(x=>x.addEventListener('click',()=>setTimeout(()=>$(
 const calm=true;
 const enter=(el,n=0)=>calm||el.animate([{opacity:0,translate:'0 40px',scale:.96},{opacity:1,translate:'0 0',scale:1}],{duration:700,delay:n*90,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'});
 const seen=new IntersectionObserver(es=>es.filter(x=>x.isIntersecting).forEach((x,n)=>{enter(x.target,n);seen.unobserve(x.target)}));
-draw();route();
+async function loadIBOOMProducts(){
+ const SUPABASE_URL="https://wrlvooyktpmviixjqxwh.supabase.co";
+ const SUPABASE_ANON_KEY="sb_publishable_4x1P3yJSPiJsdKyslZTo8Q_OE7u4mfy";
+ if(SUPABASE_URL.startsWith("PASTE_")||SUPABASE_ANON_KEY.startsWith("PASTE_")){
+   console.warn("Add the IBOOM Supabase URL and publishable key to load live products.");
+   draw();route();return;
+ }
+ try{
+   const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+   const {data,error}=await client.from("products").select("*").eq("is_active",true).order("created_at",{ascending:false});
+   if(error)throw error;
+   if(!data||!data.length){$('#grid').innerHTML='<p>No products are available right now.</p>';P.splice(0);C.splice(0);FITS.splice(0);draw();return;}
+   const rows=data;
+   P.splice(0,P.length,...rows.map(r=>[
+     (r.category||"").toLowerCase().replace(/[^a-z]/g,"")||"hoodies",
+     "db-"+r.id,
+     r.name||"IBOOM Product",
+     r.name||"IBOOM Product",
+     Number(r.price)||0,
+     r.is_new_drop?"NEW":"",
+     r.image_url||"",
+     r.id
+   ]));
+   C.splice(0,C.length,...rows.map(r=>Array.isArray(r.colors)&&r.colors.length?r.colors:["Black"]));
+   FITS.splice(0,FITS.length,...rows.map(()=>["Regular","Oversize","Slim"]));
+   $('#grid').innerHTML=rows.map((r,i)=>`<article class="prod" data-i="${i}"><img class="ph" src="${r.image_url||""}" alt="${String(r.name||"IBOOM product").replace(/"/g,"&quot;")}"><h3></h3><p></p><button data-pick="${i}">Choose options</button></article>`).join("");
+   bag=[];try{localStorage.removeItem("iboomBag")}catch(e){}
+   draw();route();
+ }catch(err){
+   console.error("IBOOM product loading failed:",err);
+   $('#grid').insertAdjacentHTML("afterbegin",'<p style="padding:12px">Could not load products. Please check the Supabase connection and product permissions.</p>');
+   draw();route();
+ }
+}
+loadIBOOMProducts();
 all('.hero>*,main h2,.chips,.card,.banner,details,#biz,footer .row').forEach(el=>seen.observe(el));
 $('#chips').addEventListener('click',()=>all('#grid>article:not([hidden])').forEach(enter));
 </script>
